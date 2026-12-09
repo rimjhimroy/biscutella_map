@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import App from "./App";
 import collections from "./data/collections.json";
 
@@ -15,7 +15,7 @@ jest.mock("react-leaflet", () => ({
 }));
 
 test("renders the collection map and public-data source", () => {
-  render(<App />);
+  const { container } = render(<App />);
 
   expect(
     screen.getByRole("heading", { name: /Biscutella collection map/i })
@@ -23,6 +23,15 @@ test("renders the collection map and public-data source", () => {
   expect(screen.getByText(/ENA records mirrored by NCBI SRA/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/Find a sample or population/i)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Project" })).toBeInTheDocument();
+  expect(screen.getByText("WGS")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /Download metadata CSV/i })
+  ).toBeDisabled();
+
+  fireEvent.click(container.querySelector(".sample-row"));
+  expect(
+    screen.getByRole("button", { name: /Download metadata CSV/i })
+  ).toBeEnabled();
 });
 
 test("generated collection data contains mapped and unmapped ENA samples", () => {

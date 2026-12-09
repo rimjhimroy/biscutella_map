@@ -13,6 +13,9 @@ import "./App.css";
 
 const TYPE_COLORS = {
   Illumina: "#2563eb",
+  "Illumina · WGS": "#2563eb",
+  "Illumina · ddRAD/RAD-seq": "#0ea5e9",
+  "Illumina · RNA-seq": "#6366f1",
   PacBio: "#dc2626",
   Nanopore: "#7c3aed",
   "Hi-C": "#059669",
@@ -20,6 +23,17 @@ const TYPE_COLORS = {
 };
 
 const READ_TYPES = ["Illumina", "PacBio", "Nanopore", "Hi-C"];
+const ILLUMINA_STRATEGIES = [
+  "Whole-genome sequencing",
+  "ddRAD/RAD-seq",
+  "RNA-seq",
+];
+
+const ILLUMINA_LABELS = {
+  "Whole-genome sequencing": "Illumina · WGS",
+  "ddRAD/RAD-seq": "Illumina · ddRAD/RAD-seq",
+  "RNA-seq": "Illumina · RNA-seq",
+};
 
 const PROJECT_COLORS = [
   "#2563eb",
@@ -53,7 +67,15 @@ function groupColor(samples, groupBy) {
 
   const activeTypes = new Set(samples.flatMap((sample) => sample.readTypes));
   for (const type of ["Nanopore", "PacBio", "Hi-C", "Illumina"]) {
-    if (activeTypes.has(type)) return TYPE_COLORS[type];
+    if (activeTypes.has(type)) {
+      if (type === "Illumina") {
+        const strategy = samples
+          .flatMap((sample) => sample.strategies)
+          .find((value) => ILLUMINA_STRATEGIES.includes(value));
+        return TYPE_COLORS[ILLUMINA_LABELS[strategy]] || TYPE_COLORS.Illumina;
+      }
+      return TYPE_COLORS[type];
+    }
   }
   return TYPE_COLORS.Other;
 }
@@ -82,8 +104,11 @@ function LocationMarker({
   showLabels,
   selectedSample,
   groupBy,
+  selectedIds,
+  onToggleSamples,
 }) {
-  const selected = samples.some((sample) => sample.id === selectedSample?.id);
+  const active = samples.some((sample) => sample.id === selectedSample?.id);
+  const selected = samples.some((sample) => selectedIds.has(sample.id));
   const center = [coordinate.latitude, coordinate.longitude];
   const sampleCount = samples.length;
   const firstSample = samples[0];
@@ -95,7 +120,10 @@ function LocationMarker({
   return (
     <CircleMarker
       center={center}
-      radius={selected ? 11 : Math.min(8 + Math.log2(sampleCount + 1), 14)}
+      radius={active || selected ? 11 : Math.min(8 + Math.log2(sampleCount + 1), 14)}
+      eventHandlers={{
+        click: () => onToggleSamples(samples.map((sample) => sample.id)),
+      }}
       pathOptions={{
         color: selected ? "#111827" : "#ffffff",
         weight: selected ? 3 : 2,
@@ -103,7 +131,7 @@ function LocationMarker({
         fillOpacity: selected ? 1 : 0.88,
       }}
     >
-      {(showLabels || selected) && (
+      {(showLabels || active) && (
         <Tooltip permanent direction="top" offset={[0, -8]} opacity={0.92}>
           {selected ? selectedSample.sampleName : label}
         </Tooltip>
@@ -119,10 +147,17 @@ function LocationMarker({
         <div className="sample-scroll">
           {samples.map((sample) => (
             <article
-              className={`popup-sample ${sample.id === selectedSample?.id ? "is-selected" : ""}`}
+              className={`popup-sample ${selectedIds.has(sample.id) ? "is-selected" : ""}`}
               key={sample.id}
             >
-              <strong>{sample.sampleName}</strong>
+              <label className="popup-select">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(sample.id)}
+                  onChange={() => onToggleSamples([sample.id])}
+                />
+                <strong>{sample.sampleName}</strong>
+              </label>
               <span>{sample.readTypes.join(" + ")}</span>
               <span>{sample.strategies.join("; ")}</span>
               <a
@@ -143,9 +178,13 @@ function LocationMarker({
 function App() {
   const [query, setQuery] = useState("");
   const [enabledTypes, setEnabledTypes] = useState(new Set(READ_TYPES));
+  const [enabledIlluminaStrategies, setEnabledIlluminaStrategies] = useState(
+    new Set(ILLUMINA_STRATEGIES)
+  );
   const [selectedStudy, setSelectedStudy] = useState("all");
   const [groupBy, setGroupBy] = useState("technology");
   const [selectedSampleId, setSelectedSampleId] = useState("");
+  const [selectedIds, setSelectedIds] = useState(new Set());
   const [zoom, setZoom] = useState(4);
 
   const filteredSamples = useMemo(() => {
@@ -157,6 +196,21 @@ function App() {
       if (
         !sample.readTypes.some((readType) => enabledTypes.has(readType)) &&
         !sample.readTypes.includes("Other")
+      ) {
+        return false;
+      }
+      if (
+        sample.readTypes.includes("Illumina") &&
+        !sample.readTypes.some(
+          (readType) =>
+            readType !== "Illumina" && enabledTypes.has(readType)
+        ) &&
+        sample.strategies.some((strategy) =>
+          ILLUMINA_STRATEGIES.includes(strategy)
+        ) &&
+        !sample.strategies.some((strategy) =>
+          enabledIlluminaStrategies.has(strategy)
+        )
       ) {
         return false;
       }
@@ -174,7 +228,7 @@ function App() {
         .toLowerCase()
         .includes(normalizedQuery);
     });
-  }, [enabledTypes, query, selectedStudy]);
+  }, [enabledIlluminaStrategies, enabledTypes, query, selectedStudy]);
 
   const mappedSamples = useMemo(
     () => filteredSamples.filter((sample) => sample.latitude !== null),
@@ -213,6 +267,85 @@ function App() {
       }
       return next;
     });
+  };
+
+  const toggleIlluminaStrategy = (strategy) => {
+    setEnabledIlluminaStrategies((current) => {
+      const next = new Set(current);
+      if (next.has(strategy)) {
+        next.delete(strategy);
+      } else {
+        next.add(strategy);
+      }
+      return next;
+    });
+  };
+
+  const toggleSamples = (sampleIds) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      const allSelected = sampleIds.every((id) => next.has(id));
+      for (const id of sampleIds) {
+        if (allSelected) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const selectedSamples = useMemo(
+    () => collections.samples.filter((sample) => selectedIds.has(sample.id)),
+    [selectedIds]
+  );
+
+  const downloadSelectedMetadata = () => {
+    if (selectedSamples.length === 0) return;
+    const columns = [
+      ["sample_name", "sampleName"],
+      ["sample_alias", "sampleAlias"],
+      ["sample_accession", "sampleAccession"],
+      ["study_accession", "studyAccession"],
+      ["study_title", "studyTitle"],
+      ["source_archive", "sourceArchive"],
+      ["scientific_name", "scientificName"],
+      ["latitude", "latitude"],
+      ["longitude", "longitude"],
+      ["coordinate_note", "coordinateNote"],
+      ["collection_date", "collectionDate"],
+      ["country", "country"],
+      ["location", "location"],
+      ["read_types", "readTypes"],
+      ["strategies", "strategies"],
+      ["instrument_models", "instrumentModels"],
+      ["run_accessions", "runAccessions"],
+      ["read_count", "readCount"],
+      ["base_count", "baseCount"],
+      ["sample_url", "sampleUrl"],
+    ];
+    const escapeCell = (value) => {
+      const arrayValue = Array.isArray(value) ? value.join("; ") : value;
+      const text = arrayValue == null ? "" : String(arrayValue);
+      return `"${text.replaceAll('"', '""')}"`;
+    };
+    const rows = [
+      columns.map(([heading]) => escapeCell(heading)).join(","),
+      ...selectedSamples.map((sample) =>
+        columns
+          .map(([, key]) => escapeCell(sample[key]))
+          .join(",")
+      ),
+    ];
+    const blob = new Blob([rows.join("\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `biscutella-selected-${selectedSamples.length}-samples.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -292,6 +425,36 @@ function App() {
             })}
           </fieldset>
 
+          {enabledTypes.has("Illumina") && (
+            <fieldset className="illumina-filters">
+              <legend>Illumina assay</legend>
+              {ILLUMINA_STRATEGIES.map((strategy) => {
+                const label = ILLUMINA_LABELS[strategy];
+                const count = collections.samples.filter(
+                  (sample) =>
+                    sample.readTypes.includes("Illumina") &&
+                    sample.strategies.includes(strategy)
+                ).length;
+                return (
+                  <label className="filter-option" key={strategy}>
+                    <input
+                      type="checkbox"
+                      checked={enabledIlluminaStrategies.has(strategy)}
+                      disabled={count === 0}
+                      onChange={() => toggleIlluminaStrategy(strategy)}
+                    />
+                    <span
+                      className="legend-dot"
+                      style={{ backgroundColor: TYPE_COLORS[label] }}
+                    />
+                    <span>{label.replace("Illumina · ", "")}</span>
+                    <small>{count.toLocaleString()}</small>
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
+
           {groupBy === "project" && (
             <fieldset className="project-legend">
               <legend>Project colors</legend>
@@ -347,6 +510,30 @@ function App() {
             <span>{mappedSamples.length.toLocaleString()} have coordinates</span>
           </div>
 
+          <div className="selection-summary" aria-live="polite">
+            <div>
+              <strong>{selectedIds.size}</strong> selected
+              <span>Click map markers to add or remove groups.</span>
+            </div>
+            <div className="selection-actions">
+              <button
+                type="button"
+                disabled={selectedIds.size === 0}
+                onClick={downloadSelectedMetadata}
+              >
+                Download metadata CSV
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={selectedIds.size === 0}
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
           <div className="sample-list" aria-label="Matching samples">
             {filteredSamples.slice(0, 250).map((sample) => (
               <button
@@ -354,7 +541,10 @@ function App() {
                 className={`sample-row ${sample.id === selectedSampleId ? "is-selected" : ""}`}
                 key={sample.id}
                 disabled={sample.latitude === null}
-                onClick={() => setSelectedSampleId(sample.id)}
+                onClick={() => {
+                  setSelectedSampleId(sample.id);
+                  toggleSamples([sample.id]);
+                }}
               >
                 <span>{sample.sampleName}</span>
                 <small>{sample.readTypes.join(" + ")}</small>
@@ -399,14 +589,17 @@ function App() {
                 showLabels={zoom >= 8}
                 selectedSample={selectedSample}
                 groupBy={groupBy}
-                key={`${coordinate.latitude}:${coordinate.longitude}`}
+                selectedIds={selectedIds}
+                onToggleSamples={toggleSamples}
+                key={`${coordinate.latitude}:${coordinate.longitude}:${coordinate.samples[0].studyAccession}`}
               />
             ))}
           </MapContainer>
           <div className="map-caption">
             <span>
               Zoom to level 8 to show sample labels. Markers with multiple
-              samples list every sample in the pop-up.
+              samples list every sample in the pop-up. Click markers to select
+              samples for CSV export.
             </span>
             <span>
               {collections.stats.unmappedSamples} public samples lack

@@ -21,6 +21,7 @@ jobs:
           python-version: "3.11"
 
       - name: Refresh public collection data
+        if: github.event_name != 'push'
         run: python scripts/refresh_ena_collections.py
 
       - name: Set up Node.js

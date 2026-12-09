@@ -6,7 +6,7 @@ directly; NCBI-only genome projects are included where they are associated with
 Rimjhim Roy Choudhury, Manuel Poretti, or Yile Huang.
 
 The production map is designed for GitHub Pages at
-`https://rimjhimroy.github.io/biscutella_map/`.
+`https://parisodlab.github.io/Tools/BiscutellaMap/`.
 
 ## Run locally
 
@@ -39,11 +39,13 @@ npm run build
 ## Deploy
 
 The workflow in `.github/workflows/deploy.yml` refreshes ENA/NCBI data, tests,
-builds, and deploys the map to GitHub Pages:
+and builds the static site as a downloadable artifact:
 
-1. Push this repository to `rimjhimroy/biscutella_map` with `main` as its default
-   branch.
-2. In **Settings → Pages**, select **GitHub Actions** as the source.
-3. Run the **Build and deploy Biscutella map** workflow once, or push to `main`.
+1. Push source changes to `rimjhimroy/biscutella_map`.
+2. Download the `biscutella-map-site` artifact from the successful workflow.
+3. Copy its contents into `Tools/BiscutellaMap/` in
+   `parisodlab/parisodlab.github.io`.
+4. Commit and push the ParisodLab site repository.
 
-The workflow also refreshes and redeploys the public data every Monday.
+The workflow also refreshes public data and creates a new build artifact every
+Monday.

@@ -1,4 +1,4 @@
-name: Build and deploy Biscutella map
+name: Build Biscutella map for ParisodLab site
 
 on:
   push:
@@ -8,21 +8,9 @@ on:
   schedule:
     - cron: "0 3 * * 1"
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -50,16 +38,8 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+      - name: Upload static site artifact
+        uses: actions/upload-artifact@v4
         with:
-          enablement: true
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
+          name: biscutella-map-site
           path: build
-
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4

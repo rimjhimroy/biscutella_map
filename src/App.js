@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Component, useEffect, useMemo, useState } from "react";
 import {
   CircleMarker,
   MapContainer,
@@ -98,7 +98,7 @@ function MapViewport({ onZoom, selectedSample }) {
   return null;
 }
 
-function LocationMarker({
+export function LocationMarker({
   coordinate,
   samples,
   showLabels,
@@ -133,7 +133,7 @@ function LocationMarker({
     >
       {(showLabels || active) && (
         <Tooltip permanent direction="top" offset={[0, -8]} opacity={0.92}>
-          {selected ? selectedSample.sampleName : label}
+          {active && selectedSample ? selectedSample.sampleName : label}
         </Tooltip>
       )}
       <Popup minWidth={280} maxWidth={430} className="collection-popup">
@@ -173,6 +173,36 @@ function LocationMarker({
       </Popup>
     </CircleMarker>
   );
+}
+
+class MapErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("Biscutella map failed to render", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="map-error" role="alert">
+          <strong>The map could not render this view.</strong>
+          <span>Clear the filters or reload the page to try again.</span>
+          <button type="button" onClick={() => window.location.reload()}>
+            Reload map
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function App() {
@@ -567,34 +597,36 @@ function App() {
         </aside>
 
         <div className="map-panel">
-          <MapContainer
-            center={[46.5, 8.5]}
-            zoom={4}
-            minZoom={3}
-            maxZoom={18}
-            scrollWheelZoom
-          >
-            <MapViewport
-              onZoom={setZoom}
-              selectedSample={selectedSample}
-            />
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-            {coordinateGroups.map((coordinate) => (
-              <LocationMarker
-                coordinate={coordinate}
-                samples={coordinate.samples}
-                showLabels={zoom >= 8}
+          <MapErrorBoundary>
+            <MapContainer
+              center={[46.5, 8.5]}
+              zoom={4}
+              minZoom={3}
+              maxZoom={18}
+              scrollWheelZoom
+            >
+              <MapViewport
+                onZoom={setZoom}
                 selectedSample={selectedSample}
-                groupBy={groupBy}
-                selectedIds={selectedIds}
-                onToggleSamples={toggleSamples}
-                key={`${coordinate.latitude}:${coordinate.longitude}:${coordinate.samples[0].studyAccession}`}
               />
-            ))}
-          </MapContainer>
+              <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
+              {coordinateGroups.map((coordinate) => (
+                <LocationMarker
+                  coordinate={coordinate}
+                  samples={coordinate.samples}
+                  showLabels={zoom >= 8}
+                  selectedSample={selectedSample}
+                  groupBy={groupBy}
+                  selectedIds={selectedIds}
+                  onToggleSamples={toggleSamples}
+                  key={`${coordinate.latitude}:${coordinate.longitude}:${coordinate.samples[0].studyAccession}`}
+                />
+              ))}
+            </MapContainer>
+          </MapErrorBoundary>
           <div className="map-caption">
             <span>
               Zoom to level 8 to show sample labels. Markers with multiple

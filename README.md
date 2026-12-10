@@ -21,10 +21,11 @@ npm start
 python3 scripts/refresh_ena_collections.py
 ```
 
-The script queries the configured ENA and NCBI study accessions, collapses runs
-to one record per biological sample, validates coordinates, and writes
-`src/data/collections.json`. Samples without public coordinates remain in the
-searchable list but do not receive map markers.
+The script queries configured ENA and NCBI study accessions and discovers new
+public Biscutella projects associated with ParisodLab collaborators. It
+collapses runs to one record per biological sample, validates coordinates, and
+writes `src/data/collections.json`. Samples without public coordinates remain in
+the searchable list but do not receive map markers.
 
 The only automatic correction is a documented Europe-bounds check for ENA
 records whose latitude and longitude fields are swapped.
@@ -47,5 +48,5 @@ and builds the static site as a downloadable artifact:
    `parisodlab/parisodlab.github.io`.
 4. Commit and push the ParisodLab site repository.
 
-The workflow also refreshes public data and creates a new build artifact every
-Monday.
+The workflow refreshes public data and creates a new build artifact on the first
+day of every month. It also runs when triggered manually.

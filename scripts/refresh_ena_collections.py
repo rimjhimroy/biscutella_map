@@ -28,6 +28,13 @@ NCBI_STUDIES = [
     "PRJNA1439612",
 ]
 
+NCBI_PUBLIC_QUERIES = [
+    'Biscutella[Organism] AND ("University of Bern"[All Fields])',
+    'Biscutella[Organism] AND ("University of Fribourg"[All Fields])',
+    'Biscutella[Organism] AND ("Masaryk University"[All Fields])',
+    'Biscutella[Organism] AND ("Christian Parisod"[All Fields])',
+]
+
 ENA_API = "https://www.ebi.ac.uk/ena/portal/api/search"
 NCBI_API = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 RUN_FIELDS = [
@@ -72,6 +79,24 @@ def ena_search(result, query, fields):
     )
     with urllib.request.urlopen(f"{ENA_API}?{params}", timeout=120) as response:
         return json.load(response)
+
+
+def discover_ena_studies():
+    rows = ena_search(
+        "study", 'center_name="Christian Parisod"', STUDY_FIELDS
+    )
+    discovered = {
+        row["study_accession"]
+        for row in rows
+        if "biscutella"
+        in " ".join(
+            [
+                row.get("study_title", ""),
+                row.get("study_description", ""),
+            ]
+        ).lower()
+    }
+    return sorted(discovered)
 
 
 def ncbi_json(database, operation, **params):
@@ -203,6 +228,29 @@ def get_ncbi_projects():
     return projects
 
 
+def discover_ncbi_studies():
+    discovered = set()
+    for query in NCBI_PUBLIC_QUERIES:
+        result = ncbi_json("bioproject", "esearch", term=query, retmax=2000)
+        if not result["esearchresult"]["idlist"]:
+            continue
+        summary = ncbi_json(
+            "bioproject",
+            "esummary",
+            id=",".join(result["esearchresult"]["idlist"]),
+        )
+        for project_id in summary["result"]["uids"]:
+            project = summary["result"][project_id]
+            title = (
+                project.get("project_title", "")
+                + " "
+                + project.get("project_description", "")
+            ).lower()
+            if "biscutella" in title and project["project_acc"].startswith("PRJNA"):
+                discovered.add(project["project_acc"])
+    return sorted(discovered)
+
+
 def get_ncbi_runs():
     run_summaries = []
     for accession in NCBI_STUDIES:
@@ -326,6 +374,9 @@ def get_ncbi_runs():
 
 def main():
     studies = {}
+    global STUDIES, NCBI_STUDIES
+    STUDIES = sorted(set(STUDIES + discover_ena_studies()))
+    NCBI_STUDIES = sorted(set(NCBI_STUDIES + discover_ncbi_studies()))
     runs = get_ncbi_runs()
     studies.update(get_ncbi_projects())
 
